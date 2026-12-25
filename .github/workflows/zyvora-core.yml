@@ -1,0 +1,46 @@
+name: Build Zyvora Core (Windows x64)
+on:
+  push:
+    paths:
+      - "Zyvora-Core/**"
+      - ".github/workflows/zyvora-core.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: "qtbase"
+          cache: true
+      - name: Configure
+        run: cmake -S Zyvora-Core -B Zyvora-Core/build -A x64 -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+      - name: Compile
+        run: cmake --build Zyvora-Core/build --config Release --parallel
+      - name: Prepare package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force Zyvora-Core/package | Out-Null
+          Copy-Item Zyvora-Core/build/Release/ZyvoraCore.exe Zyvora-Core/package/
+          & "$env:QT_ROOT_DIR/bin/windeployqt.exe" --release --no-translations Zyvora-Core/package/ZyvoraCore.exe
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Build installer
+        shell: pwsh
+        run: |
+          & "C:/Program Files (x86)/Inno Setup 6/ISCC.exe" Zyvora-Core/installer/ZyvoraCore.iss
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zyvora-Core-Setup-x64
+          path: Zyvora-Core/dist/Zyvora-Core-Setup-x64.exe
+          if-no-files-found: error
